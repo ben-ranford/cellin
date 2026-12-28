@@ -42,8 +42,9 @@ def test_registry_rejects_duplicate_plugin_ids() -> None:
 
     registry.register(InMemoryTraceSinkPlugin())
 
+    duplicate_plugin = InMemoryTraceSinkPlugin()
     with pytest.raises(ValueError, match="already registered"):
-        registry.register(InMemoryTraceSinkPlugin())
+        registry.register(duplicate_plugin)
 
 
 def test_builtin_plugin_manifest_version_matches_package_version() -> None:

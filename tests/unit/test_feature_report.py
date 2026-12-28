@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 from cellin.features import FeatureFlag
 
 
@@ -173,3 +175,26 @@ REGISTRY = (
         assert "description" in str(exc)
     else:
         raise AssertionError("Expected nonliteral registry source to fail.")
+
+
+def test_load_registry_from_ref_accepts_qualified_refs(monkeypatch: pytest.MonkeyPatch) -> None:
+    def git_stdout(args: list[str], cwd: Path) -> str:
+        assert args == ["show", "refs/tags/v0.4.0:src/cellin/features/registry.py"]
+        return "REGISTRY = ()"
+
+    monkeypatch.setattr(report_module, "git_stdout", git_stdout)
+
+    assert report_module.load_registry_from_ref(Path.cwd(), "refs/tags/v0.4.0") == ()
+
+
+def test_load_registry_from_ref_rejects_invalid_reference(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_git(args: list[str], cwd: Path) -> str:
+        raise AssertionError("Invalid refs should be rejected before invoking Git.")
+
+    monkeypatch.setattr(report_module, "git_stdout", unexpected_git)
+
+    repo_root = Path.cwd()
+    with pytest.raises(ValueError, match="Invalid Git reference"):
+        report_module.load_registry_from_ref(repo_root, "branch name")

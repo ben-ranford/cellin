@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -140,9 +141,16 @@ class SubjectRegistry:
 
     def _resolve_data_directory(self, data_directory: Path | str) -> Path:
         configured = Path(data_directory)
-        resolved = configured if configured.is_absolute() else self.workspace_root / configured
+        resolved = (self.workspace_root / configured).resolve()
+        # An operator can configure an external persistent volume, such as /data in Docker.
+        configured_root = Path(os.environ.get("CELLIN_DATA_DIR", "data"))
+        allowed_root = (self.workspace_root / configured_root).resolve()
+        if not resolved.is_relative_to(self.workspace_root) and not (
+            configured_root.is_absolute() and resolved.is_relative_to(allowed_root)
+        ):
+            raise ValueError(f"Data directory {data_directory!r} is outside the allowed directory.")
         resolved.mkdir(parents=True, exist_ok=True)
-        return resolved.resolve()
+        return resolved
 
     def _load_known_subject_ids(self) -> set[str]:
         if not self._subject_index_path.exists():

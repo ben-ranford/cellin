@@ -210,31 +210,32 @@ def test_adapters_validate_payload_types_explicitly() -> None:
         Artifact,
     )
 
+    adapter = TextAdapter()
+    envelope = _envelope("text", Modality.TEXT, 42, observed_at=observed_at)
     with pytest.raises(TypeError):
-        TextAdapter().normalize(_envelope("text", Modality.TEXT, 42, observed_at=observed_at))
+        adapter.normalize(envelope)
+    adapter = MarkdownAdapter()
+    envelope = _envelope("markdown", Modality.MARKDOWN, 0.5, observed_at=observed_at)
     with pytest.raises(TypeError):
-        MarkdownAdapter().normalize(
-            _envelope("markdown", Modality.MARKDOWN, 0.5, observed_at=observed_at)
-        )
+        adapter.normalize(envelope)
+    adapter = JSONAdapter()
+    envelope = _envelope("json", Modality.JSON, "not-json", observed_at=observed_at)
     with pytest.raises(TypeError):
-        JSONAdapter().normalize(
-            _envelope("json", Modality.JSON, "not-json", observed_at=observed_at)
-        )
+        adapter.normalize(envelope)
+    adapter = ChatAdapter()
+    envelope = _envelope("chat", Modality.CHAT, ["chat"], observed_at=observed_at)
     with pytest.raises(TypeError):
-        ChatAdapter().normalize(_envelope("chat", Modality.CHAT, ["chat"], observed_at=observed_at))
+        adapter.normalize(envelope)
+    adapter = ChatAdapter()
+    envelope = _envelope(
+        "chat", Modality.CHAT, {"messages": ["bad-message"]}, observed_at=observed_at
+    )
     with pytest.raises(TypeError):
-        ChatAdapter().normalize(
-            _envelope(
-                "chat",
-                Modality.CHAT,
-                {"messages": ["bad-message"]},
-                observed_at=observed_at,
-            )
-        )
+        adapter.normalize(envelope)
+    adapter = ImageAdapter()
+    envelope = _envelope("image", Modality.IMAGE, ["bad"], observed_at=observed_at)
     with pytest.raises(TypeError):
-        ImageAdapter().normalize(
-            _envelope("image", Modality.IMAGE, ["bad"], observed_at=observed_at)
-        )
+        adapter.normalize(envelope)
 
 
 def test_ingestor_falls_back_to_put_and_upsert_loops_for_simple_stores() -> None:

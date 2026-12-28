@@ -48,6 +48,10 @@ Environment variables select packaged storage presets:
 | `CELLIN_DATA_DIR` | `/data` | SQLite subject database and subject index directory |
 | `CELLIN_CONNECTION_STRING` | unset | PostgreSQL DSN or Neo4j bolt URL for remote presets |
 
+Local subject data directories must resolve within the selected workspace. For an
+external persistent directory, set `CELLIN_DATA_DIR` to its absolute path, as the
+Docker image does for `/data`.
+
 For PostgreSQL:
 
 ```bash

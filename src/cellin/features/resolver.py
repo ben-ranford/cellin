@@ -205,15 +205,24 @@ def parse_release_lock_document(
     }
 
 
-def read_release_lock_document(path: str | Path) -> ReleaseLockDocument:
+def read_release_lock_document(
+    path: str | Path, *, allowed_root: Path | None = None
+) -> ReleaseLockDocument:
     """Parse and validate a release lock file."""
 
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    root = (allowed_root or Path.cwd()).resolve()
+    resolved = (root / path).resolve()
+    if not resolved.is_relative_to(root):
+        raise ValueError(f"Release lock path {path!r} is outside the allowed directory.")
+    raw = json.loads(resolved.read_text(encoding="utf-8"))
     return parse_release_lock_document(raw)
 
 
 def load_release_lock(path: str | Path) -> dict[str, bool]:
     """Load the release lock as an effective code-to-enabled mapping."""
 
-    document = read_release_lock_document(path)
+    configured = Path(path)
+    # Library callers may explicitly select locks stored outside the current directory.
+    allowed_root = configured.parent if configured.is_absolute() else None
+    document = read_release_lock_document(path, allowed_root=allowed_root)
     return dict.fromkeys(document["defaultOn"], True)

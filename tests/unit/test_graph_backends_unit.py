@@ -97,8 +97,9 @@ def test_load_memory_rejects_invalid_provenance_metadata_shape() -> None:
     payload = json.loads(_graph_serialization.dump_memory(memory))
     payload["provenance"]["metadata"] = ["not", "a", "mapping"]
 
+    serialized = json.dumps(payload)
     with pytest.raises(TypeError, match="provenance.metadata payload must be a mapping"):
-        _graph_serialization.load_memory(json.dumps(payload))
+        _graph_serialization.load_memory(serialized)
 
 
 @pytest.mark.parametrize("half_life_days", [None, "missing"])
@@ -228,5 +229,6 @@ def test_load_edge_rejects_invalid_provenance_metadata_shape() -> None:
     payload = json.loads(_graph_serialization.dump_edge(edge))
     payload["provenance"]["metadata"] = 0
 
+    serialized = json.dumps(payload)
     with pytest.raises(TypeError, match="provenance.metadata payload must be a mapping"):
-        _graph_serialization.load_edge(json.dumps(payload))
+        _graph_serialization.load_edge(serialized)

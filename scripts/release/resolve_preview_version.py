@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 
 from _versioning import (
@@ -28,11 +29,15 @@ def _git(*args: str) -> str:
 
 
 def _latest_stable_tag(ref: str) -> str | None:
+    if re.fullmatch(r"[A-Za-z0-9_@][A-Za-z0-9_.@/~^{}+-]*", ref) is None:
+        raise ValueError("Invalid Git reference for preview version resolution.")
     tags = _git("tag", "--merged", ref, "--sort=-v:refname")
     return select_latest_stable_tag(tags.splitlines())
 
 
 def _commit_messages(revision_range: str) -> list[CommitMessage]:
+    if re.fullmatch(r"[A-Za-z0-9_@][A-Za-z0-9_.@/~^{}+-]*", revision_range) is None:
+        raise ValueError("Invalid Git revision range for preview version resolution.")
     raw_log = _git("log", "--format=%s%x1f%b%x1e", revision_range)
     messages: list[CommitMessage] = []
     for record in raw_log.split("\x1e"):

@@ -185,6 +185,9 @@ def load_registry_from_source(source: str) -> tuple[FeatureFlag, ...]:
 def load_registry_from_ref(repo_root: Path, ref: str) -> tuple[FeatureFlag, ...]:
     """Load the feature registry from a git ref, or return an empty registry if unavailable."""
 
+    if re.fullmatch(r"[A-Za-z0-9_@][A-Za-z0-9_.@/~^{}+-]*", ref) is None:
+        raise ValueError("Invalid Git reference for the feature report.")
+
     try:
         source = git_stdout(["show", f"{ref}:src/cellin/features/registry.py"], repo_root)
     except (OSError, subprocess.CalledProcessError):

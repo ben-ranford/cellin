@@ -62,14 +62,17 @@ def test_audio_adapter_with_provider_returns_artifact() -> None:
 
 
 def test_audio_adapter_stub_raises_not_implemented() -> None:
+    adapter = AudioAdapter()
+    envelope = _envelope("audio-1", Modality.AUDIO, {"data": b""})
     with pytest.raises(NotImplementedError, match="transcript_provider"):
-        AudioAdapter().normalize(_envelope("audio-1", Modality.AUDIO, {"data": b""}))
+        adapter.normalize(envelope)
 
 
 def test_audio_adapter_rejects_non_dict_payload() -> None:
     adapter = AudioAdapter(transcript_provider=lambda _: "t")
+    envelope = _envelope("audio-bad", Modality.AUDIO, "not-a-dict")
     with pytest.raises(TypeError, match="AudioAdapter"):
-        adapter.normalize(_envelope("audio-bad", Modality.AUDIO, "not-a-dict"))
+        adapter.normalize(envelope)
 
 
 # ---------------------------------------------------------------------------
@@ -90,14 +93,17 @@ def test_video_adapter_with_provider_returns_artifact() -> None:
 
 
 def test_video_adapter_stub_raises_not_implemented() -> None:
+    adapter = VideoAdapter()
+    envelope = _envelope("video-1", Modality.VIDEO, {"data": b""})
     with pytest.raises(NotImplementedError, match="caption_provider"):
-        VideoAdapter().normalize(_envelope("video-1", Modality.VIDEO, {"data": b""}))
+        adapter.normalize(envelope)
 
 
 def test_video_adapter_rejects_non_dict_payload() -> None:
     adapter = VideoAdapter(caption_provider=lambda _: "c")
+    envelope = _envelope("video-bad", Modality.VIDEO, ["not-a-dict"])
     with pytest.raises(TypeError, match="VideoAdapter"):
-        adapter.normalize(_envelope("video-bad", Modality.VIDEO, ["not-a-dict"]))
+        adapter.normalize(envelope)
 
 
 # ---------------------------------------------------------------------------
@@ -174,8 +180,9 @@ def test_unsupported_modality_error_raised_for_unknown_modality(tmp_path) -> Non
     # Remove audio from the adapter map to simulate unknown modality
     del ingestor.adapters[Modality.AUDIO]
 
+    envelope = _envelope("audio-x", Modality.AUDIO, {"data": b""})
     with pytest.raises(UnsupportedModalityError) as exc_info:
-        ingestor.ingest_envelopes((_envelope("audio-x", Modality.AUDIO, {"data": b""}),))
+        ingestor.ingest_envelopes((envelope,))
     assert exc_info.value.modality is Modality.AUDIO
 
 
