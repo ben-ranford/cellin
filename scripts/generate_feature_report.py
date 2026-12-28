@@ -191,21 +191,22 @@ def load_registry_from_ref(repo_root: Path, ref: str) -> tuple[FeatureFlag, ...]
 
     try:
         # Git's batch protocol reads exactly one revision record from stdin.
+        encoded_ref = os.fsencode(ref)
         result = subprocess.run(
             ["git", "cat-file", "--batch-check=%(objectname)"],
             cwd=repo_root,
-            input=f"{ref}\n",
+            input=encoded_ref + b"\n",
             check=True,
             capture_output=True,
-            text=True,
         )
-        object_id = result.stdout.removesuffix("\n")
-        if result.stdout in {f"{ref} missing\n", f"{ref} ambiguous\n"}:
+        raw_object_id = result.stdout.removesuffix(b"\n")
+        if result.stdout in {encoded_ref + b" missing\n", encoded_ref + b" ambiguous\n"}:
             return ()
-        if not result.stdout.endswith("\n") or (
-            re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", object_id) is None
+        if not result.stdout.endswith(b"\n") or (
+            re.fullmatch(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})", raw_object_id) is None
         ):
             raise ValueError("Invalid Git object ID returned for the feature report.")
+        object_id = raw_object_id.decode("ascii")
         tree_id = git_stdout(
             ["rev-parse", "--verify", "--end-of-options", f"{object_id}^{{tree}}"], repo_root
         )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -200,14 +201,14 @@ def test_load_registry_from_ref_returns_empty_for_unknown_revision(release_repo:
 
 
 @pytest.mark.parametrize(
-    "stdout", ["invalid-object\n", "a" * 40, "a" * 40 + "\n" + "b" * 40 + "\n"]
+    "stdout", [b"invalid-object\n", b"a" * 40, b"a" * 40 + b"\n" + b"b" * 40 + b"\n"]
 )
 def test_load_registry_from_ref_checks_resolved_object(
-    monkeypatch: pytest.MonkeyPatch, stdout: str
+    monkeypatch: pytest.MonkeyPatch, stdout: bytes
 ) -> None:
-    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         assert args == ["git", "cat-file", "--batch-check=%(objectname)"]
-        assert kwargs["input"] == "feature/issue#42\n"
+        assert kwargs["input"] == b"feature/issue#42\n"
         return subprocess.CompletedProcess(args, 0, stdout=stdout)
 
     monkeypatch.setattr(report_module.subprocess, "run", run)
@@ -303,3 +304,47 @@ def test_feature_report_cli_preserves_worktree_root_with_trailing_space(
 
     assert report_module.main() == 0
     assert "## Feature flags" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("ref", ["feature/café", ":/feat|café"])
+def test_feature_report_cli_handles_unicode_revision_under_c_locale(
+    release_repo: Path, ref: str
+) -> None:
+    lock = release_repo / "features.release.lock.json"
+    lock.write_text('{"release": null, "defaultOn": [], "notes": {}}', encoding="utf-8")
+    script = Path(__file__).resolve().parents[2] / "scripts/generate_feature_report.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--channel",
+            "release",
+            "--lock",
+            str(lock),
+            "--previous-ref",
+            ref,
+        ],
+        cwd=release_repo,
+        env={**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert "## Feature flags" in result.stdout
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX argv supports filesystem surrogate escapes")
+def test_feature_report_preserves_surrogate_escaped_revision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ref_bytes = b"feature/\xff"
+
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        assert args == ["git", "cat-file", "--batch-check=%(objectname)"]
+        assert kwargs["input"] == ref_bytes + b"\n"
+        return subprocess.CompletedProcess(args, 0, stdout=ref_bytes + b" missing\n")
+
+    monkeypatch.setattr(report_module.subprocess, "run", run)
+
+    assert report_module.load_registry_from_ref(Path.cwd(), os.fsdecode(ref_bytes)) == ()
