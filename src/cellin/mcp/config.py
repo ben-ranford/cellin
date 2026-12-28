@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Final
 
 from cellin.runtime import StorageBackendConfig, StorageConfig
@@ -59,3 +60,10 @@ def storage_config_from_env(env: Mapping[str, str] | None = None) -> StorageConf
 
     supported = ", ".join(sorted(SUPPORTED_MCP_BACKENDS))
     raise ValueError(f"Unsupported CELLIN_BACKEND `{backend}`. Supported values: {supported}.")
+
+
+def cli_data_directory_root(workspace_root: Path) -> Path:
+    """Return the operator-selected external root, or the workspace for CLI data paths."""
+
+    configured = Path(os.environ.get("CELLIN_DATA_DIR", "data"))
+    return configured if configured.is_absolute() else workspace_root

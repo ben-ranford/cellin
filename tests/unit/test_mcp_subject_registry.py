@@ -216,13 +216,13 @@ def test_relative_subject_data_directory_stays_within_workspace(tmp_path: Path) 
     assert not (tmp_path / "subject-data").exists()
 
 
-def test_registry_accepts_operator_configured_absolute_data_directory(
+def test_registry_accepts_trusted_absolute_data_directory_without_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     data_directory = tmp_path / "persistent-data"
-    monkeypatch.setenv("CELLIN_DATA_DIR", str(data_directory))
+    monkeypatch.delenv("CELLIN_DATA_DIR", raising=False)
 
     registry = SubjectRegistry(workspace_root=workspace, data_directory=data_directory)
 

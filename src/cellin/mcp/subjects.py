@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,7 +46,11 @@ def validate_subject_id(subject_id: str) -> str:
 
 
 class SubjectRegistry:
-    """Lazily provisions isolated storage bundles per subject ID."""
+    """Lazily provisions isolated storage bundles per subject ID.
+
+    Relative paths stay within the workspace. Library callers can specify a trusted
+    absolute path; CLI callers restrict external paths with allowed_data_root.
+    """
 
     def __init__(
         self,
@@ -55,9 +58,10 @@ class SubjectRegistry:
         workspace_root: Path | str,
         storage_config: StorageConfig | None = None,
         data_directory: Path | str = "data",
+        allowed_data_root: Path | None = None,
     ) -> None:
         self.workspace_root = Path(workspace_root).resolve()
-        self.data_directory = self._resolve_data_directory(data_directory)
+        self.data_directory = self._resolve_data_directory(data_directory, allowed_data_root)
         self._base_storage_config = storage_config or StorageConfig.with_sqlite_preset(
             "cellin.sqlite"
         )
@@ -139,16 +143,21 @@ class SubjectRegistry:
         self._persist_known_subject_ids()
         return removed_any or self._uses_only_ephemeral_backends(subject_storage)
 
-    def _resolve_data_directory(self, data_directory: Path | str) -> Path:
+    def _resolve_data_directory(
+        self, data_directory: Path | str, allowed_data_root: Path | None
+    ) -> Path:
         configured = Path(data_directory)
         resolved = (self.workspace_root / configured).resolve()
-        # An operator can configure an external persistent volume, such as /data in Docker.
-        configured_root = Path(os.environ.get("CELLIN_DATA_DIR", "data"))
-        allowed_root = (self.workspace_root / configured_root).resolve()
-        if not resolved.is_relative_to(self.workspace_root) and not (
-            configured_root.is_absolute() and resolved.is_relative_to(allowed_root)
-        ):
-            raise ValueError(f"Data directory {data_directory!r} is outside the allowed directory.")
+        if not resolved.is_relative_to(self.workspace_root):
+            # Library callers explicitly selecting absolute paths are trusted.
+            # CLI entry points supply an allowed root for operator-controlled volumes.
+            external_allowed = allowed_data_root is None or resolved.is_relative_to(
+                allowed_data_root.resolve()
+            )
+            if not configured.is_absolute() or not external_allowed:
+                raise ValueError(
+                    f"Data directory {data_directory!r} is outside the allowed directory."
+                )
         resolved.mkdir(parents=True, exist_ok=True)
         return resolved
 

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from cellin.core.models import JSONValue
-from cellin.mcp.config import storage_config_from_env
+from cellin.mcp.config import cli_data_directory_root, storage_config_from_env
 from cellin.mcp.subjects import SubjectRegistry
 from cellin.mcp.tools import CellinMCPTools, dispatch_tool
 
@@ -168,17 +168,24 @@ def startup_check(subject_registry: SubjectRegistry) -> dict[str, JSONValue]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run Cellin as an MCP server.")
     parser.add_argument("--workspace-root", default=".")
-    parser.add_argument("--data-dir", default=os.getenv("CELLIN_DATA_DIR", "data"))
+    parser.add_argument(
+        "--data-dir",
+        default=os.getenv("CELLIN_DATA_DIR", "data"),
+        help="Subject data directory within the workspace; set CELLIN_DATA_DIR to an "
+        "absolute path to permit an external storage root.",
+    )
     parser.add_argument("--check", action="store_true")
     return parser
 
 
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
+    workspace_root = Path(args.workspace_root)
     registry = SubjectRegistry(
-        workspace_root=Path(args.workspace_root),
+        workspace_root=workspace_root,
         storage_config=storage_config_from_env(),
         data_directory=Path(args.data_dir),
+        allowed_data_root=cli_data_directory_root(workspace_root),
     )
     if args.check:
         print(json.dumps(startup_check(registry), sort_keys=True))

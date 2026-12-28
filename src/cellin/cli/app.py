@@ -27,7 +27,7 @@ from cellin.dreaming.models import DreamDiff
 from cellin.evals import run_evaluation_suite
 from cellin.features import REGISTRY, ReleaseChannel, resolve_features
 from cellin.ingest import ArtifactEnvelope, CanonicalIngestor
-from cellin.mcp.config import storage_config_from_env
+from cellin.mcp.config import cli_data_directory_root, storage_config_from_env
 from cellin.mcp.server import serve_stdio, startup_check
 from cellin.mcp.subjects import SubjectRegistry
 from cellin.ranking import WeightedRanker, get_weight_profile
@@ -474,10 +474,12 @@ def cmd_features_list(args: argparse.Namespace, feature_context: FeatureContext)
 
 def _mcp_subject_registry(args: argparse.Namespace) -> SubjectRegistry:
     if args.config is None:
+        workspace_root = Path(args.workspace_root)
         return SubjectRegistry(
-            workspace_root=Path(args.workspace_root),
+            workspace_root=workspace_root,
             storage_config=storage_config_from_env(),
             data_directory=Path(args.data_dir),
+            allowed_data_root=cli_data_directory_root(workspace_root),
         )
 
     config_path = Path(args.config)
@@ -486,6 +488,7 @@ def _mcp_subject_registry(args: argparse.Namespace) -> SubjectRegistry:
         workspace_root=config_path.parent,
         storage_config=workspace.storage,
         data_directory=Path(args.data_dir),
+        allowed_data_root=cli_data_directory_root(config_path.parent),
     )
 
 
@@ -577,7 +580,12 @@ def build_parser() -> argparse.ArgumentParser:
     mcp_subparsers = mcp_parser.add_subparsers(dest="mcp_command", required=True)
     mcp_serve_parser = mcp_subparsers.add_parser("serve")
     mcp_serve_parser.add_argument("--workspace-root", default=".")
-    mcp_serve_parser.add_argument("--data-dir", default=os.getenv("CELLIN_DATA_DIR", "data"))
+    mcp_serve_parser.add_argument(
+        "--data-dir",
+        default=os.getenv("CELLIN_DATA_DIR", "data"),
+        help="Subject data directory within the workspace; set CELLIN_DATA_DIR to an "
+        "absolute path to permit an external storage root.",
+    )
     mcp_serve_parser.add_argument("--config")
     mcp_serve_parser.add_argument("--check", action="store_true")
     mcp_serve_parser.set_defaults(handler=cmd_mcp_serve)

@@ -114,7 +114,9 @@ def test_resolve_preview_version_rejects_invalid_ref() -> None:
     assert "Invalid Git reference" in result.stderr
 
 
-@pytest.mark.parametrize("ref", ["HEAD", "feature/issue#42", "feature/café", "HEAD@{1 second ago}"])
+@pytest.mark.parametrize(
+    "ref", ["HEAD", "feature/issue#42", "feature/café", "HEAD@{1 second ago}", ":/feat"]
+)
 def test_resolve_preview_version_accepts_git_revisions(release_repo: Path, ref: str) -> None:
     script = release_versioning.REPO_ROOT / "scripts/release/resolve_preview_version.py"
     result = subprocess.run(

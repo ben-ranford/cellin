@@ -189,13 +189,16 @@ def load_registry_from_ref(repo_root: Path, ref: str) -> tuple[FeatureFlag, ...]
         return ()
 
     try:
-        commit = git_stdout(
-            ["rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"], repo_root
+        object_id = git_stdout(["rev-parse", "--verify", "--end-of-options", ref], repo_root)
+        if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", object_id) is None:
+            raise ValueError("Invalid Git object ID returned for the feature report.")
+        tree_id = git_stdout(
+            ["rev-parse", "--verify", "--end-of-options", f"{object_id}^{{tree}}"], repo_root
         )
-        if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit) is None:
-            raise ValueError("Invalid Git commit returned for the feature report.")
+        if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", tree_id) is None:
+            raise ValueError("Invalid Git tree ID returned for the feature report.")
         source = git_stdout(
-            ["show", "--end-of-options", f"{commit}:src/cellin/features/registry.py"], repo_root
+            ["show", "--end-of-options", f"{tree_id}:src/cellin/features/registry.py"], repo_root
         )
     except (OSError, subprocess.CalledProcessError):
         return ()
@@ -233,7 +236,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--lock",
         required=True,
-        help="Path to features.release.lock.json.",
+        help="Path to features.release.lock.json within the Git worktree (or current directory).",
     )
     parser.add_argument(
         "--previous-ref",
@@ -242,13 +245,28 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def worktree_root(cwd: Path) -> Path:
+    """Use the caller's Git worktree as the allowed root, or its CWD elsewhere."""
+
+    try:
+        root = Path(git_stdout(["rev-parse", "--show-toplevel"], cwd))
+    except (OSError, subprocess.CalledProcessError):
+        return cwd
+    if root.is_absolute():
+        resolved = root.resolve()
+        if cwd.is_relative_to(resolved):
+            return resolved
+    return cwd
+
+
 def main() -> int:
     """CLI entrypoint."""
 
     args = parse_args()
-    lock_path = Path(args.lock)
-    repo_root = Path.cwd()
-    lock = read_release_lock_document(lock_path)
+    cwd = Path.cwd().resolve()
+    lock_path = cwd / args.lock
+    repo_root = worktree_root(cwd)
+    lock = read_release_lock_document(lock_path, allowed_root=repo_root)
 
     previous_ref = args.previous_ref or detect_previous_release_tag(repo_root)
     previous_registry = load_registry_from_ref(repo_root, previous_ref) if previous_ref else ()

@@ -41,4 +41,5 @@ def release_repo(tmp_path: Path) -> Path:
     git("commit", "-m", "feat: preview search")
     git("branch", "feature/issue#42")
     git("branch", "feature/café")
+    git("tag", "snapshot-tree", "HEAD^{tree}")
     return tmp_path

@@ -316,3 +316,17 @@ def test_read_release_lock_document_rejects_path_outside_allowed_root(tmp_path: 
 
     with pytest.raises(ValueError, match="outside the allowed directory"):
         resolver_module.read_release_lock_document(lock, allowed_root=root)
+
+
+def test_library_release_lock_helpers_accept_explicit_paths_outside_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    lock = tmp_path / "reviewed.json"
+    lock.write_text('{"release": null, "defaultOn": [], "notes": {}}', encoding="utf-8")
+    monkeypatch.chdir(workspace)
+
+    assert resolver_module.read_release_lock_document(lock)["defaultOn"] == []
+    assert resolver_module.read_release_lock_document("../reviewed.json")["defaultOn"] == []
+    assert load_release_lock("../reviewed.json") == {}

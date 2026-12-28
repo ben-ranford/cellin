@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -177,7 +178,18 @@ REGISTRY = (
         raise AssertionError("Expected nonliteral registry source to fail.")
 
 
-@pytest.mark.parametrize("ref", ["HEAD", "feature/issue#42", "feature/café", "HEAD@{1 second ago}"])
+@pytest.mark.parametrize(
+    "ref",
+    [
+        "HEAD",
+        "feature/issue#42",
+        "feature/café",
+        "HEAD@{1 second ago}",
+        "HEAD^{tree}",
+        "snapshot-tree",
+        ":/feat",
+    ],
+)
 def test_load_registry_from_ref_accepts_git_revisions(release_repo: Path, ref: str) -> None:
     assert report_module.load_registry_from_ref(release_repo, ref) == (TEST_REGISTRY[0],)
 
@@ -186,13 +198,70 @@ def test_load_registry_from_ref_returns_empty_for_unknown_revision(release_repo:
     assert report_module.load_registry_from_ref(release_repo, "missing-ref") == ()
 
 
-def test_load_registry_from_ref_checks_resolved_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_load_registry_from_ref_checks_resolved_object(monkeypatch: pytest.MonkeyPatch) -> None:
     def git_stdout(args: list[str], cwd: Path) -> str:
-        assert args == ["rev-parse", "--verify", "--end-of-options", "HEAD^{commit}"]
-        return "invalid-commit"
+        assert args == ["rev-parse", "--verify", "--end-of-options", "HEAD"]
+        return "invalid-object"
 
     monkeypatch.setattr(report_module, "git_stdout", git_stdout)
     repo_root = Path.cwd()
 
-    with pytest.raises(ValueError, match="Invalid Git commit"):
+    with pytest.raises(ValueError, match="Invalid Git object ID"):
         report_module.load_registry_from_ref(repo_root, "HEAD")
+
+
+def test_feature_report_cli_reads_worktree_lock_from_subdirectory(
+    release_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    scripts_dir = release_repo / "scripts"
+    scripts_dir.mkdir()
+    lock = release_repo / "features.release.lock.json"
+    lock.write_text('{"release": null, "defaultOn": [], "notes": {}}', encoding="utf-8")
+    monkeypatch.chdir(scripts_dir)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["generate_feature_report.py", "--channel", "release", "--lock", "../" + lock.name],
+    )
+
+    assert report_module.main() == 0
+    assert "## Feature flags" in capsys.readouterr().out
+
+
+def test_feature_report_cli_rejects_lock_outside_worktree(
+    release_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outside = release_repo.parent / f"{release_repo.name}-outside.json"
+    outside.write_text('{"release": null, "defaultOn": [], "notes": {}}', encoding="utf-8")
+    monkeypatch.chdir(release_repo)
+    monkeypatch.setattr(
+        sys, "argv", ["generate_feature_report.py", "--channel", "release", "--lock", str(outside)]
+    )
+
+    with pytest.raises(ValueError, match="outside the allowed directory"):
+        report_module.main()
+
+
+def test_feature_report_cli_uses_cwd_outside_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    lock = workspace / "reviewed.json"
+    lock.write_text('{"release": null, "defaultOn": [], "notes": {}}', encoding="utf-8")
+    monkeypatch.chdir(workspace)
+    monkeypatch.setattr(
+        sys, "argv", ["generate_feature_report.py", "--channel", "release", "--lock", lock.name]
+    )
+
+    assert report_module.main() == 0
+    assert "## Feature flags" in capsys.readouterr().out
+
+    outside = tmp_path / "outside.json"
+    outside.write_text(lock.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv", ["generate_feature_report.py", "--channel", "release", "--lock", str(outside)]
+    )
+
+    with pytest.raises(ValueError, match="outside the allowed directory"):
+        report_module.main()
