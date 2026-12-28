@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 
@@ -265,3 +266,23 @@ def test_feature_report_cli_uses_cwd_outside_worktree(
 
     with pytest.raises(ValueError, match="outside the allowed directory"):
         report_module.main()
+
+
+def test_feature_report_cli_preserves_worktree_root_with_trailing_space(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    worktree = tmp_path / "worktree "
+    subprocess.run(["git", "init", str(worktree)], check=True, capture_output=True)
+    lock = worktree / "features.release.lock.json"
+    lock.write_text('{"release": null, "defaultOn": [], "notes": {}}', encoding="utf-8")
+    nested = worktree / "nested"
+    nested.mkdir()
+    monkeypatch.chdir(nested)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["generate_feature_report.py", "--channel", "release", "--lock", "../" + lock.name],
+    )
+
+    assert report_module.main() == 0
+    assert "## Feature flags" in capsys.readouterr().out

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import os
 import re
 import subprocess
 import sys
@@ -249,7 +250,13 @@ def worktree_root(cwd: Path) -> Path:
     """Use the caller's Git worktree as the allowed root, or its CWD elsewhere."""
 
     try:
-        root = Path(git_stdout(["rev-parse", "--show-toplevel"], cwd))
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=cwd,
+            check=True,
+            capture_output=True,
+        )
+        root = Path(os.fsdecode(result.stdout.removesuffix(b"\n")))
     except (OSError, subprocess.CalledProcessError):
         return cwd
     if root.is_absolute():
