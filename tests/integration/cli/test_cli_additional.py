@@ -8,7 +8,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from pytest import CaptureFixture
 
 import cellin.cli.app as app_module
 from cellin.cli import main
@@ -51,7 +50,7 @@ def test_cli_module_entrypoint_uses_app_main(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_cli_handles_no_pending_dreams_and_missing_trace_file(
     tmp_path: Path,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     workspace = tmp_path / "workspace"
     config_path = workspace / DEFAULT_CONFIG_FILENAME
@@ -68,7 +67,7 @@ def test_cli_handles_no_pending_dreams_and_missing_trace_file(
 
 def test_cli_plugin_list_ignores_entry_point_load_errors(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     def raise_value_error(self) -> tuple[str, ...]:
         raise ValueError("bad plugin")
@@ -82,7 +81,7 @@ def test_cli_plugin_list_ignores_entry_point_load_errors(
 
 
 def test_cli_features_list_emits_table_and_json(
-    monkeypatch: pytest.MonkeyPatch, capsys: CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(app_module, "REGISTRY", TEST_REGISTRY)
     monkeypatch.setenv("CELLIN_RELEASE_CHANNEL", "release")
@@ -141,7 +140,7 @@ def test_cli_rejects_unknown_release_channel(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_cli_storage_list_ignores_backend_entry_point_errors(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     def raise_type_error() -> None:
         raise TypeError("bad entry point")
@@ -156,7 +155,7 @@ def test_cli_storage_list_ignores_backend_entry_point_errors(
 
 def test_cli_storage_init_reports_empty_selection(
     tmp_path: Path,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     workspace = tmp_path / "workspace"
     config_path = workspace / DEFAULT_CONFIG_FILENAME
@@ -188,7 +187,7 @@ def test_eval_storage_config_unknown_backend_falls_back_to_default() -> None:
 
 def test_cli_mcp_serve_check_reports_startup_status(
     tmp_path: Path,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert (
         main(
@@ -214,7 +213,7 @@ def test_cli_mcp_serve_check_reports_startup_status(
 def test_cli_mcp_serve_check_uses_env_data_dir(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     data_dir = tmp_path / "env-data"
     monkeypatch.setenv("CELLIN_BACKEND", "in_memory")
