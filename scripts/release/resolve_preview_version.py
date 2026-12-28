@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 
@@ -16,6 +17,8 @@ from _versioning import (
     select_latest_stable_tag,
     stable_base_version,
 )
+
+_INVALID_REF_MESSAGE = "Invalid Git reference for preview version resolution."
 
 
 def _git(*args: str) -> str:
@@ -30,14 +33,27 @@ def _git(*args: str) -> str:
 
 def _resolve_commit(ref: str) -> str:
     if re.fullmatch(r"[^\x00-\x1f\x7f]+", ref) is None:
-        raise ValueError("Invalid Git reference for preview version resolution.")
+        raise ValueError(_INVALID_REF_MESSAGE)
     try:
-        object_id = _git("rev-parse", "--verify", "--end-of-options", ref)
-        if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", object_id) is None:
+        # Git's batch protocol reads exactly one revision record from stdin.
+        encoded_ref = os.fsencode(ref)
+        result = subprocess.run(
+            ["git", "cat-file", "--batch-check=%(objectname)"],
+            input=encoded_ref + b"\n",
+            check=True,
+            capture_output=True,
+        )
+        raw_object_id = result.stdout.removesuffix(b"\n")
+        if result.stdout in {encoded_ref + b" missing\n", encoded_ref + b" ambiguous\n"}:
+            raise ValueError(_INVALID_REF_MESSAGE)
+        if not result.stdout.endswith(b"\n") or (
+            re.fullmatch(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})", raw_object_id) is None
+        ):
             raise ValueError("Invalid Git object ID returned for preview version resolution.")
+        object_id = raw_object_id.decode("ascii")
         commit = _git("rev-parse", "--verify", "--end-of-options", f"{object_id}^{{commit}}")
     except subprocess.CalledProcessError as exc:
-        raise ValueError("Invalid Git reference for preview version resolution.") from exc
+        raise ValueError(_INVALID_REF_MESSAGE) from exc
     if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit) is None:
         raise ValueError("Invalid Git commit returned for preview version resolution.")
     return commit

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from pytest import CaptureFixture
+import pytest
 
 from cellin.cli import main
 from cellin.cli.config import DEFAULT_CONFIG_FILENAME
@@ -23,7 +23,7 @@ def _write_storage_config(config_path: Path, storage: dict[str, object]) -> Path
     return config_path
 
 
-def test_cli_storage_list_prints_builtin_backends(capsys: CaptureFixture[str]) -> None:
+def test_cli_storage_list_prints_builtin_backends(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["storage", "list", "--role", "memory"]) == 0
 
     output = capsys.readouterr().out
@@ -33,7 +33,7 @@ def test_cli_storage_list_prints_builtin_backends(capsys: CaptureFixture[str]) -
 
 def test_cli_storage_init_dry_run_reports_default_in_memory_preset(
     tmp_path: Path,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     workspace = tmp_path / "workspace"
 
@@ -52,7 +52,7 @@ def test_cli_storage_init_dry_run_reports_default_in_memory_preset(
 
 def test_cli_storage_init_initializes_sqlite_and_records_trace(
     tmp_path: Path,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     workspace = tmp_path / "workspace"
 

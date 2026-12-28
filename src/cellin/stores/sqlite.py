@@ -59,9 +59,8 @@ class _SQLiteBackend:
             return
 
         if writable:
-            with closing(connection):
-                with connection:
-                    yield connection
+            with closing(connection), connection:
+                yield connection
         else:
             with closing(connection):
                 yield connection

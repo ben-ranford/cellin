@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -128,3 +130,69 @@ def test_resolve_preview_version_accepts_git_revisions(release_repo: Path, ref: 
     )
 
     assert result.stdout.strip() == "0.5.0.dev12301"
+
+
+@pytest.mark.parametrize(
+    "stdout", [b"invalid-object\n", b"a" * 40, b"a" * 40 + b"\n" + b"b" * 40 + b"\n"]
+)
+def test_preview_resolves_ref_using_single_stdin_record(
+    monkeypatch: pytest.MonkeyPatch, stdout: bytes
+) -> None:
+    monkeypatch.syspath_prepend(str(release_versioning.REPO_ROOT / "scripts/release"))
+    module = importlib.import_module("resolve_preview_version")
+
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        assert args == ["git", "cat-file", "--batch-check=%(objectname)"]
+        assert kwargs["input"] == os.fsencode("feature/café") + b"\n"
+        return subprocess.CompletedProcess(args, 0, stdout=stdout)
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+
+    with pytest.raises(ValueError, match="Invalid Git object ID"):
+        module._resolve_commit("feature/café")
+
+
+def test_preview_rejects_multiple_input_records(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(release_versioning.REPO_ROOT / "scripts/release"))
+    module = importlib.import_module("resolve_preview_version")
+
+    def unexpected_run(*args: object, **kwargs: object) -> None:
+        raise AssertionError("Multiple input records must be rejected before invoking Git.")
+
+    monkeypatch.setattr(module.subprocess, "run", unexpected_run)
+
+    with pytest.raises(ValueError, match="Invalid Git reference"):
+        module._resolve_commit("HEAD\nHEAD")
+
+
+@pytest.mark.parametrize("ref", ["feature/café", ":/feat|café"])
+def test_preview_cli_handles_unicode_revision_under_c_locale(release_repo: Path, ref: str) -> None:
+    script = release_versioning.REPO_ROOT / "scripts/release/resolve_preview_version.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "--run-id", "123", "--ref", ref],
+        cwd=release_repo,
+        env={**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert result.stdout.strip() == "0.5.0.dev12301"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX argv supports filesystem surrogate escapes")
+def test_preview_preserves_surrogate_escaped_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(release_versioning.REPO_ROOT / "scripts/release"))
+    module = importlib.import_module("resolve_preview_version")
+    ref_bytes = b"feature/\xff"
+
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        assert args == ["git", "cat-file", "--batch-check=%(objectname)"]
+        assert kwargs["input"] == ref_bytes + b"\n"
+        return subprocess.CompletedProcess(args, 0, stdout=ref_bytes + b" missing\n")
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    ref = os.fsdecode(ref_bytes)
+
+    with pytest.raises(ValueError, match="Invalid Git reference"):
+        module._resolve_commit(ref)

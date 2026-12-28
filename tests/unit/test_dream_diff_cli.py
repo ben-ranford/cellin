@@ -8,7 +8,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from pytest import CaptureFixture
 
 import cellin.cli.app as app_module
 from cellin.cli.app import main
@@ -144,7 +143,9 @@ def test_dream_diff_to_dict_round_trip_is_json_stable() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_cli_dream_inspect_prints_summary(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
+def test_cli_dream_inspect_prints_summary(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     diff = _make_diff()
     diff_path = tmp_path / "diff.json"
     diff_path.write_text(json.dumps(diff.to_dict(), indent=2), encoding="utf-8")
@@ -162,7 +163,7 @@ def test_cli_dream_inspect_prints_summary(tmp_path: Path, capsys: CaptureFixture
 
 
 def test_cli_dream_inspect_shows_trust_adjusted_ids(
-    tmp_path: Path, capsys: CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     diff = _make_diff()
     diff_path = tmp_path / "diff.json"
@@ -182,7 +183,7 @@ def test_cli_dream_inspect_shows_trust_adjusted_ids(
 
 
 def test_cli_dream_rollback_calls_runner_rollback(
-    tmp_path: Path, capsys: CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     workspace = tmp_path / "workspace"
     config_path = workspace / DEFAULT_CONFIG_FILENAME
@@ -218,7 +219,7 @@ def test_cli_dream_rollback_calls_runner_rollback(
     assert "rolled back run_id=run-test-001" in output
 
 
-def test_cli_dream_run_writes_diff_out(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
+def test_cli_dream_run_writes_diff_out(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Verify --diff-out writes a JSON file when a dream run produces a result."""
     workspace = tmp_path / "workspace"
     config_path = workspace / DEFAULT_CONFIG_FILENAME
@@ -272,7 +273,9 @@ def test_resolve_eval_storage_config_in_memory() -> None:
     assert config == StorageConfig.with_in_memory_preset()
 
 
-def test_eval_run_with_in_memory_backend(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
+def test_eval_run_with_in_memory_backend(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Verify cellin eval run --backend in_memory succeeds and records backend in results."""
     workspace = tmp_path / "workspace"
     config_path = workspace / DEFAULT_CONFIG_FILENAME
