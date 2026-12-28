@@ -17,6 +17,8 @@ from _versioning import (
     stable_base_version,
 )
 
+_INVALID_REF_MESSAGE = "Invalid Git reference for preview version resolution."
+
 
 def _git(*args: str) -> str:
     result = subprocess.run(
@@ -30,7 +32,7 @@ def _git(*args: str) -> str:
 
 def _resolve_commit(ref: str) -> str:
     if re.fullmatch(r"[^\x00-\x1f\x7f]+", ref) is None:
-        raise ValueError("Invalid Git reference for preview version resolution.")
+        raise ValueError(_INVALID_REF_MESSAGE)
     try:
         # Git's batch protocol reads exactly one revision record from stdin.
         result = subprocess.run(
@@ -42,14 +44,14 @@ def _resolve_commit(ref: str) -> str:
         )
         object_id = result.stdout.removesuffix("\n")
         if result.stdout in {f"{ref} missing\n", f"{ref} ambiguous\n"}:
-            raise ValueError("Invalid Git reference for preview version resolution.")
+            raise ValueError(_INVALID_REF_MESSAGE)
         if not result.stdout.endswith("\n") or (
             re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", object_id) is None
         ):
             raise ValueError("Invalid Git object ID returned for preview version resolution.")
         commit = _git("rev-parse", "--verify", "--end-of-options", f"{object_id}^{{commit}}")
     except subprocess.CalledProcessError as exc:
-        raise ValueError("Invalid Git reference for preview version resolution.") from exc
+        raise ValueError(_INVALID_REF_MESSAGE) from exc
     if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit) is None:
         raise ValueError("Invalid Git commit returned for preview version resolution.")
     return commit
