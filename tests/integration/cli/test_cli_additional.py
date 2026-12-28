@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import json
 import runpy
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from pytest import CaptureFixture
 
 import cellin.cli.app as app_module
 from cellin.cli import main
 from cellin.cli.config import DEFAULT_CONFIG_FILENAME
 from cellin.features import FeatureFlag
+from cellin.mcp import server as mcp_server
 
 TEST_REGISTRY = (
     FeatureFlag(
@@ -49,7 +50,7 @@ def test_cli_module_entrypoint_uses_app_main(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_cli_handles_no_pending_dreams_and_missing_trace_file(
     tmp_path: Path,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     workspace = tmp_path / "workspace"
     config_path = workspace / DEFAULT_CONFIG_FILENAME
@@ -66,7 +67,7 @@ def test_cli_handles_no_pending_dreams_and_missing_trace_file(
 
 def test_cli_plugin_list_ignores_entry_point_load_errors(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     def raise_value_error(self) -> tuple[str, ...]:
         raise ValueError("bad plugin")
@@ -80,7 +81,7 @@ def test_cli_plugin_list_ignores_entry_point_load_errors(
 
 
 def test_cli_features_list_emits_table_and_json(
-    monkeypatch: pytest.MonkeyPatch, capsys: CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(app_module, "REGISTRY", TEST_REGISTRY)
     monkeypatch.setenv("CELLIN_RELEASE_CHANNEL", "release")
@@ -139,7 +140,7 @@ def test_cli_rejects_unknown_release_channel(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_cli_storage_list_ignores_backend_entry_point_errors(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     def raise_type_error() -> None:
         raise TypeError("bad entry point")
@@ -154,7 +155,7 @@ def test_cli_storage_list_ignores_backend_entry_point_errors(
 
 def test_cli_storage_init_reports_empty_selection(
     tmp_path: Path,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     workspace = tmp_path / "workspace"
     config_path = workspace / DEFAULT_CONFIG_FILENAME
@@ -186,7 +187,7 @@ def test_eval_storage_config_unknown_backend_falls_back_to_default() -> None:
 
 def test_cli_mcp_serve_check_reports_startup_status(
     tmp_path: Path,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert (
         main(
@@ -212,7 +213,7 @@ def test_cli_mcp_serve_check_reports_startup_status(
 def test_cli_mcp_serve_check_uses_env_data_dir(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     data_dir = tmp_path / "env-data"
     monkeypatch.setenv("CELLIN_BACKEND", "in_memory")
@@ -223,3 +224,101 @@ def test_cli_mcp_serve_check_uses_env_data_dir(
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "ok"
     assert payload["data_directory"] == str(data_dir.resolve())
+
+
+@pytest.fixture(params=["app", "app-config", "server"])
+def mcp_cli(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[str | Path | None], None]:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.delenv("CELLIN_DATA_DIR", raising=False)
+    monkeypatch.setenv("CELLIN_BACKEND", "in_memory")
+
+    if request.param == "app-config":
+        config_path = workspace / DEFAULT_CONFIG_FILENAME
+        config_path.write_text("{}", encoding="utf-8")
+        base_args = ["mcp", "serve", "--config", str(config_path)]
+    elif request.param == "app":
+        base_args = ["mcp", "serve", "--workspace-root", str(workspace)]
+    else:
+        base_args = ["--workspace-root", str(workspace)]
+
+    def run(data_directory: str | Path | None) -> None:
+        data_args = [] if data_directory is None else ["--data-dir", str(data_directory)]
+        args = [*base_args, *data_args, "--check"]
+        if request.param == "server":
+            mcp_server.main(args)
+        else:
+            assert main(args) == 0
+
+    return run
+
+
+def test_mcp_cli_allows_workspace_data_directory(
+    mcp_cli: Callable[[str | Path | None], None], tmp_path: Path
+) -> None:
+    mcp_cli("relative-data")
+    assert (tmp_path / "workspace" / "relative-data").is_dir()
+
+    absolute = tmp_path / "workspace" / "absolute-data"
+    mcp_cli(absolute)
+    assert absolute.is_dir()
+
+
+def test_mcp_cli_allows_operator_configured_external_root(
+    mcp_cli: Callable[[str | Path | None], None],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    external = tmp_path / "persistent-data"
+    monkeypatch.setenv("CELLIN_DATA_DIR", str(external))
+
+    mcp_cli(None)
+    assert external.is_dir()
+
+    mcp_cli(external / "subjects")
+    assert (external / "subjects").is_dir()
+
+
+def test_mcp_cli_rejects_unconfigured_external_data_directory(
+    mcp_cli: Callable[[str | Path | None], None], tmp_path: Path
+) -> None:
+    external = tmp_path / "unconfigured-data"
+
+    with pytest.raises(ValueError, match="outside the allowed directory"):
+        mcp_cli(external)
+
+    assert not external.exists()
+
+
+def test_mcp_cli_rejects_relative_directory_outside_workspace(
+    mcp_cli: Callable[[str | Path | None], None],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    external = tmp_path / "persistent-data"
+    monkeypatch.setenv("CELLIN_DATA_DIR", str(external))
+
+    with pytest.raises(ValueError, match="outside the allowed directory"):
+        mcp_cli("../persistent-data")
+
+    assert not external.exists()
+
+
+def test_mcp_cli_rejects_directory_redirect_outside_external_root(
+    mcp_cli: Callable[[str | Path | None], None],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "persistent-data"
+    root.mkdir()
+    redirected = tmp_path / "redirected-data"
+    (root / "subjects").symlink_to(redirected, target_is_directory=True)
+    monkeypatch.setenv("CELLIN_DATA_DIR", str(root))
+    data_directory = root / "subjects"
+
+    with pytest.raises(ValueError, match="outside the allowed directory"):
+        mcp_cli(data_directory)
+
+    assert not redirected.exists()

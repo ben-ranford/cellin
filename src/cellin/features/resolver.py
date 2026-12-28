@@ -205,10 +205,16 @@ def parse_release_lock_document(
     }
 
 
-def read_release_lock_document(path: str | Path) -> ReleaseLockDocument:
-    """Parse and validate a release lock file."""
+def read_release_lock_document(
+    path: str | Path, *, allowed_root: Path | None = None
+) -> ReleaseLockDocument:
+    """Parse a trusted lock path, optionally constraining it to an allowed root."""
 
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    root = allowed_root.resolve() if allowed_root is not None else Path.cwd()
+    resolved = (root / path).resolve()
+    if allowed_root is not None and not resolved.is_relative_to(root):
+        raise ValueError(f"Release lock path {path!r} is outside the allowed directory.")
+    raw = json.loads(resolved.read_text(encoding="utf-8"))
     return parse_release_lock_document(raw)
 
 

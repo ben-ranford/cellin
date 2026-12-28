@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 
@@ -97,3 +98,33 @@ def test_normalize_release_path_ignores_base_for_absolute_paths(
     absolute = (tmp_path / "cellin-test-about.py").resolve()
 
     assert release_versioning.normalize_release_path(str(absolute)) == absolute
+
+
+def test_resolve_preview_version_rejects_invalid_ref() -> None:
+    script = release_versioning.REPO_ROOT / "scripts" / "release" / "resolve_preview_version.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "--run-id", "123", "--ref", "branch name"],
+        cwd=release_versioning.REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "Invalid Git reference" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "ref", ["HEAD", "feature/issue#42", "feature/café", "HEAD@{1 second ago}", ":/feat"]
+)
+def test_resolve_preview_version_accepts_git_revisions(release_repo: Path, ref: str) -> None:
+    script = release_versioning.REPO_ROOT / "scripts/release/resolve_preview_version.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "--run-id", "123", "--ref", ref],
+        cwd=release_repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert result.stdout.strip() == "0.5.0.dev12301"

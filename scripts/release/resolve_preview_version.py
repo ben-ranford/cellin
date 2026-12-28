@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 
 from _versioning import (
@@ -27,13 +28,28 @@ def _git(*args: str) -> str:
     return result.stdout.strip()
 
 
-def _latest_stable_tag(ref: str) -> str | None:
-    tags = _git("tag", "--merged", ref, "--sort=-v:refname")
+def _resolve_commit(ref: str) -> str:
+    if re.fullmatch(r"[^\x00-\x1f\x7f]+", ref) is None:
+        raise ValueError("Invalid Git reference for preview version resolution.")
+    try:
+        object_id = _git("rev-parse", "--verify", "--end-of-options", ref)
+        if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", object_id) is None:
+            raise ValueError("Invalid Git object ID returned for preview version resolution.")
+        commit = _git("rev-parse", "--verify", "--end-of-options", f"{object_id}^{{commit}}")
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("Invalid Git reference for preview version resolution.") from exc
+    if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit) is None:
+        raise ValueError("Invalid Git commit returned for preview version resolution.")
+    return commit
+
+
+def _latest_stable_tag(commit: str) -> str | None:
+    tags = _git("tag", "--merged", commit, "--sort=-v:refname")
     return select_latest_stable_tag(tags.splitlines())
 
 
 def _commit_messages(revision_range: str) -> list[CommitMessage]:
-    raw_log = _git("log", "--format=%s%x1f%b%x1e", revision_range)
+    raw_log = _git("log", "--format=%s%x1f%b%x1e", "--end-of-options", revision_range, "--")
     messages: list[CommitMessage] = []
     for record in raw_log.split("\x1e"):
         if not record.strip():
@@ -60,16 +76,17 @@ def main() -> int:
     args = parser.parse_args()
 
     build_id = f"{args.run_id}{int(args.run_attempt):02d}"
-    stable_tag = _latest_stable_tag(args.ref)
+    commit = _resolve_commit(args.ref)
+    stable_tag = _latest_stable_tag(commit)
     if stable_tag is None:
         current_version = load_assigned_version(
             normalize_release_path(args.version_path).read_text(encoding="utf-8")
         )
         stable_version = stable_base_version(current_version)
-        commits = _commit_messages(args.ref)
+        commits = _commit_messages(commit)
     else:
         stable_version = stable_tag.removeprefix("v")
-        commits = _commit_messages(f"{stable_tag}..{args.ref}")
+        commits = _commit_messages(f"refs/tags/{stable_tag}..{commit}")
 
     preview_base = derive_preview_base_version(stable_version, commits)
     print(build_preview_version(preview_base, build_id))

@@ -204,3 +204,26 @@ def test_delete_ephemeral_subject_reports_removed_without_files(tmp_path: Path) 
 
     assert registry.delete_subject("scratch", confirm=True) is True
     assert registry.list_subjects() == ()
+
+
+def test_relative_subject_data_directory_stays_within_workspace(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    with pytest.raises(ValueError, match="outside the allowed directory"):
+        SubjectRegistry(workspace_root=workspace, data_directory="../subject-data")
+
+    assert not (tmp_path / "subject-data").exists()
+
+
+def test_registry_accepts_trusted_absolute_data_directory_without_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    data_directory = tmp_path / "persistent-data"
+    monkeypatch.delenv("CELLIN_DATA_DIR", raising=False)
+
+    registry = SubjectRegistry(workspace_root=workspace, data_directory=data_directory)
+
+    assert registry.data_directory == data_directory.resolve()

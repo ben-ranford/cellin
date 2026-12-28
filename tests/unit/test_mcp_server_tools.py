@@ -349,8 +349,9 @@ def test_dispatch_tool_routes_supported_operations(
 
 
 def test_dispatch_tool_rejects_unknown_tool_name() -> None:
+    tools = Mock(spec=CellinMCPTools)
     with pytest.raises(ValueError, match="Unknown MCP tool"):
-        dispatch_tool(Mock(spec=CellinMCPTools), "missing_tool", {"subject": "atlas"})
+        dispatch_tool(tools, "missing_tool", {"subject": "atlas"})
 
 
 def _memory(memory_id: str) -> MemoryAtom:

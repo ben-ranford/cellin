@@ -127,23 +127,26 @@ def test_sql_backends_build_with_missing_dependencies(monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(builtins, "__import__", _import_with_missing_module)
 
+    connect_duckdb = sql_backends._build_duckdb_connection("cellin.duckdb")
     with pytest.raises(
         sql_backends._MissingDuckDBDependencyError,
         match="duckdb backend requires optional dependency",
     ):
-        sql_backends._build_duckdb_connection("cellin.duckdb")()
+        connect_duckdb()
 
+    connect_postgresql = sql_backends._build_postgresql_connection("postgresql://localhost/db")
     with pytest.raises(
         sql_backends._MissingPostgreSQLDependencyError,
         match="postgresql backend requires optional dependency",
     ):
-        sql_backends._build_postgresql_connection("postgresql://localhost/db")()
+        connect_postgresql()
 
+    connect_mysql = sql_backends._build_mysql_connection("mysql://localhost/db")
     with pytest.raises(
         sql_backends._MissingMySQLDependencyError,
         match="mysql backend requires optional dependency `mysql-connector-python`",
     ):
-        sql_backends._build_mysql_connection("mysql://localhost/db")()
+        connect_mysql()
 
 
 def test_parse_mysql_connection_string_and_memory_path_resolution() -> None:

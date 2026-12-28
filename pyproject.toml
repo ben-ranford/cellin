@@ -81,6 +81,10 @@ weaviate = ["weaviate-client"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cellin"]
+core-metadata-version = "2.4"
+
+[tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
 
 [tool.hatch.version]
 path = "src/cellin/__about__.py"

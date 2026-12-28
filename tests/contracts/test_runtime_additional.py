@@ -64,8 +64,10 @@ class MissingStopPlugin:
 
 
 def test_runtime_plugin_validation_rejects_invalid_candidates() -> None:
+    missing_manifest = MissingManifestPlugin()
     with pytest.raises(TypeError, match="PluginManifest"):
-        _ensure_plugin(MissingManifestPlugin())
+        _ensure_plugin(missing_manifest)
 
+    missing_stop = MissingStopPlugin()
     with pytest.raises(TypeError, match="stop"):
-        _ensure_plugin(MissingStopPlugin())
+        _ensure_plugin(missing_stop)

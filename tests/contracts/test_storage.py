@@ -149,27 +149,25 @@ def test_list_storage_backends_without_role_returns_all_roles() -> None:
 
 
 def test_register_storage_backends_rejects_unknown_role(storage_registry_snapshot: None) -> None:
+    provider = StorageBackendProvider(
+        role="unknown",  # type: ignore[arg-type]
+        backend="invalid_role_backend",
+        builder=lambda config, *, workspace_root: (config, workspace_root),
+    )
     with pytest.raises(StorageBackendError, match="Unknown storage role"):
-        register_storage_backends(
-            StorageBackendProvider(
-                role="unknown",  # type: ignore[arg-type]
-                backend="invalid_role_backend",
-                builder=lambda config, *, workspace_root: (config, workspace_root),
-            )
-        )
+        register_storage_backends(provider)
 
 
 def test_register_storage_backends_rejects_blank_backend_names(
     storage_registry_snapshot: None,
 ) -> None:
+    provider = StorageBackendProvider(
+        role="memory",
+        backend="   ",
+        builder=lambda config, *, workspace_root: (config, workspace_root),
+    )
     with pytest.raises(StorageBackendError, match="must not be blank"):
-        register_storage_backends(
-            StorageBackendProvider(
-                role="memory",
-                backend="   ",
-                builder=lambda config, *, workspace_root: (config, workspace_root),
-            )
-        )
+        register_storage_backends(provider)
 
 
 def test_register_storage_backends_allows_re_registering_same_provider_instance(
@@ -917,17 +915,18 @@ def test_build_storage_bundle_rejects_graph_native_backends_without_connection_s
     backend_name: str,
     tmp_path: Path,
 ) -> None:
+    config = StorageConfig(
+        memory=StorageBackendConfig("in_memory"),
+        graph=StorageBackendConfig(backend_name),
+        vector=StorageBackendConfig("in_memory_vector_index"),
+        representation=StorageBackendConfig("in_memory_vector_index"),
+    )
     with pytest.raises(
         StorageBackendError,
         match=f"{backend_name} backend requires a connection string",
     ):
         build_storage_bundle(
-            StorageConfig(
-                memory=StorageBackendConfig("in_memory"),
-                graph=StorageBackendConfig(backend_name),
-                vector=StorageBackendConfig("in_memory_vector_index"),
-                representation=StorageBackendConfig("in_memory_vector_index"),
-            ),
+            config,
             workspace_root=tmp_path,
         )
 
