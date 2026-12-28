@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import pytest
-from pytest import CaptureFixture
 
 from cellin import __version__
 from cellin.cli import main
@@ -20,7 +19,7 @@ def _copy_example_input(target: Path) -> Path:
     return destination
 
 
-def test_cli_end_to_end_flow(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
+def test_cli_end_to_end_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     workspace = tmp_path / "workspace"
     config_path = workspace / DEFAULT_CONFIG_FILENAME
     input_path = _copy_example_input(tmp_path)
@@ -98,7 +97,7 @@ def test_cli_end_to_end_flow(tmp_path: Path, capsys: CaptureFixture[str]) -> Non
     assert "name=cli.eval" in trace_output
 
 
-def test_cli_version_flag(capsys: CaptureFixture[str]) -> None:
+def test_cli_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as excinfo:
         main(["--version"])
     assert excinfo.value.code == 0
@@ -107,7 +106,7 @@ def test_cli_version_flag(capsys: CaptureFixture[str]) -> None:
 
 
 def test_trace_inspect_zero_and_negative_limits_emit_no_entries(
-    tmp_path: Path, capsys: CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     workspace = tmp_path / "workspace"
     config_path = workspace / DEFAULT_CONFIG_FILENAME

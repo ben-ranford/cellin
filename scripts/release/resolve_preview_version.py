@@ -32,8 +32,20 @@ def _resolve_commit(ref: str) -> str:
     if re.fullmatch(r"[^\x00-\x1f\x7f]+", ref) is None:
         raise ValueError("Invalid Git reference for preview version resolution.")
     try:
-        object_id = _git("rev-parse", "--verify", "--end-of-options", ref)
-        if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", object_id) is None:
+        # Git's batch protocol reads exactly one revision record from stdin.
+        result = subprocess.run(
+            ["git", "cat-file", "--batch-check=%(objectname)"],
+            input=f"{ref}\n",
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        object_id = result.stdout.removesuffix("\n")
+        if result.stdout in {f"{ref} missing\n", f"{ref} ambiguous\n"}:
+            raise ValueError("Invalid Git reference for preview version resolution.")
+        if not result.stdout.endswith("\n") or (
+            re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", object_id) is None
+        ):
             raise ValueError("Invalid Git object ID returned for preview version resolution.")
         commit = _git("rev-parse", "--verify", "--end-of-options", f"{object_id}^{{commit}}")
     except subprocess.CalledProcessError as exc:

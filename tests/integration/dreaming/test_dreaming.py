@@ -183,7 +183,8 @@ def test_contradiction_repair_creates_edge_and_down_ranks_older_claim() -> None:
     assert result is not None
     older = memory_store.get("atlas-rollout-green")
     newer = memory_store.get("atlas-rollout-rollback")
-    assert older is not None and newer is not None
+    assert older is not None
+    assert newer is not None
     assert older.trust_score < 0.95
     assert newer.salience_score > 0.7
     contradiction_edge = graph_store.list_edges()[0]

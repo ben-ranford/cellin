@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from pytest import CaptureFixture
 
 from cellin.evals.__main__ import main
 from cellin.evals.runner import EvaluationCaseResult, EvaluationReport
@@ -26,7 +25,7 @@ def _report(status: str) -> EvaluationReport:
 
 def test_eval_main_uses_default_output_path_and_returns_failure(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     captured: dict[str, object] = {}
 

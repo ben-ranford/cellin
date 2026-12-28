@@ -199,16 +199,33 @@ def test_load_registry_from_ref_returns_empty_for_unknown_revision(release_repo:
     assert report_module.load_registry_from_ref(release_repo, "missing-ref") == ()
 
 
-def test_load_registry_from_ref_checks_resolved_object(monkeypatch: pytest.MonkeyPatch) -> None:
-    def git_stdout(args: list[str], cwd: Path) -> str:
-        assert args == ["rev-parse", "--verify", "--end-of-options", "HEAD"]
-        return "invalid-object"
+@pytest.mark.parametrize(
+    "stdout", ["invalid-object\n", "a" * 40, "a" * 40 + "\n" + "b" * 40 + "\n"]
+)
+def test_load_registry_from_ref_checks_resolved_object(
+    monkeypatch: pytest.MonkeyPatch, stdout: str
+) -> None:
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert args == ["git", "cat-file", "--batch-check=%(objectname)"]
+        assert kwargs["input"] == "feature/issue#42\n"
+        return subprocess.CompletedProcess(args, 0, stdout=stdout)
 
-    monkeypatch.setattr(report_module, "git_stdout", git_stdout)
+    monkeypatch.setattr(report_module.subprocess, "run", run)
     repo_root = Path.cwd()
 
     with pytest.raises(ValueError, match="Invalid Git object ID"):
-        report_module.load_registry_from_ref(repo_root, "HEAD")
+        report_module.load_registry_from_ref(repo_root, "feature/issue#42")
+
+
+def test_load_registry_from_ref_rejects_multiple_input_records(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_run(*args: object, **kwargs: object) -> None:
+        raise AssertionError("Multiple input records must be rejected before invoking Git.")
+
+    monkeypatch.setattr(report_module.subprocess, "run", unexpected_run)
+
+    assert report_module.load_registry_from_ref(Path.cwd(), "HEAD\nHEAD") == ()
 
 
 def test_feature_report_cli_reads_worktree_lock_from_subdirectory(
