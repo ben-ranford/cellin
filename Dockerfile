@@ -11,7 +11,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 
-RUN python -m pip install --no-cache-dir uv==0.13.1 \
+RUN python -m pip install --no-cache-dir --only-binary ':all:' uv==0.13.1 \
     && python -m uv sync --frozen --no-dev --no-editable --extra mcp --extra postgresql --extra neo4j \
     && useradd --create-home --uid 10001 cellin \
     && mkdir -p /data \
